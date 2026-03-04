@@ -89,6 +89,11 @@
           <a routerLink="/fantasy/squad" class="btn-primary squad-btn">
             {{ team.picks.length > 0 ? ('fantasy.editSquad' | translate) : ('fantasy.pickSquad' | translate) }}
           </a>
+          @if (team.picks.length > 0) {
+            <a routerLink="/fantasy/lineup" class="btn-primary lineup-btn">
+              {{ 'fantasy.setLineup' | translate }}
+            </a>
+          }
           <a [routerLink]="'/fantasy/gameweeks/' + team.id" class="btn-outline gameweek-btn">
             {{ 'fantasy.gameweekHistory' | translate }}
           </a>
@@ -98,39 +103,74 @@
         @if (team.picks.length > 0) {
           <div class="card">
             <h3>{{ 'fantasy.yourSquad' | translate }}</h3>
-            <table class="squad-table">
-              <thead>
-                <tr>
-                  <th>{{ 'fantasy.pos' | translate }}</th>
-                  <th>{{ 'fantasy.player' | translate }}</th>
-                  <th>{{ 'fantasy.team' | translate }}</th>
-                  <th>{{ 'fantasy.price' | translate }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (pick of team.picks; track pick.id) {
-                  <tr [class.captain]="pick.isCaptain" [class.vice-captain]="pick.isViceCaptain">
-                    <td class="col-pos">
-                      <span class="pos-badge" [class]="pick.position.toLowerCase()">{{ pick.position }}</span>
-                    </td>
-                    <td class="col-name">
-                      {{ pick.player.name }}
-                      @if (pick.isCaptain) { <span class="badge-c">C</span> }
-                      @if (pick.isViceCaptain) { <span class="badge-vc">V</span> }
-                    </td>
-                    <td class="col-team">{{ pick.player.team.shortName }}</td>
-                    <td class="col-price">{{ pick.player.price.toFixed(1) }}</td>
+            @if (currentRound(); as round) {
+              <p class="lineup-round">{{ 'fantasy.round' | translate }} {{ round }}</p>
+            }
+
+            <div class="lineup-group">
+              <h4>{{ 'fantasy.starting11' | translate }}</h4>
+              <table class="squad-table">
+                <thead>
+                  <tr>
+                    <th>{{ 'fantasy.pos' | translate }}</th>
+                    <th>{{ 'fantasy.player' | translate }}</th>
+                    <th>{{ 'fantasy.team' | translate }}</th>
+                    <th>{{ 'fantasy.price' | translate }}</th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (pick of starters(); track pick.playerId) {
+                    <tr [class.captain]="pick.isCaptain" [class.vice-captain]="pick.isViceCaptain">
+                      <td class="col-pos">
+                        <span class="pos-badge" [class]="pick.position.toLowerCase()">{{ pick.position }}</span>
+                      </td>
+                      <td class="col-name">
+                        {{ pick.player.name }}
+                        @if (pick.isCaptain) { <span class="badge-c">C</span> }
+                        @if (pick.isViceCaptain) { <span class="badge-vc">V</span> }
+                      </td>
+                      <td class="col-team">{{ pick.player.team.shortName }}</td>
+                      <td class="col-price">{{ pick.player.price.toFixed(1) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="lineup-group">
+              <h4>{{ 'fantasy.bench' | translate }}</h4>
+              <table class="squad-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>{{ 'fantasy.pos' | translate }}</th>
+                    <th>{{ 'fantasy.player' | translate }}</th>
+                    <th>{{ 'fantasy.team' | translate }}</th>
+                    <th>{{ 'fantasy.price' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (pick of bench(); track pick.playerId) {
+                    <tr>
+                      <td class="col-order">{{ pick.benchOrder }}</td>
+                      <td class="col-pos">
+                        <span class="pos-badge" [class]="pick.position.toLowerCase()">{{ pick.position }}</span>
+                      </td>
+                      <td class="col-name">{{ pick.player.name }}</td>
+                      <td class="col-team">{{ pick.player.team.shortName }}</td>
+                      <td class="col-price">{{ pick.player.price.toFixed(1) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           </div>
         }
       </div>
     }
 
     <!-- Leaderboard -->
-    @if (leaderboard().length > 0) {
+    @if (leaderboardRows().length > 0) {
       <div class="card leaderboard-section">
         <h3>{{ 'fantasy.leaderboard' | translate }}</h3>
         <table class="leaderboard-table">
@@ -143,15 +183,20 @@
             </tr>
           </thead>
           <tbody>
-            @for (entry of leaderboard(); track entry.id; let i = $index) {
-              <tr [class.top-three]="i < 3">
+            @for (entry of leaderboardRows(); track entry.id; let i = $index) {
+              <tr [class.top-three]="i < 3" [class.current-user-row]="entry.isCurrentUserOutsideTop">
                 <td class="col-rank">
-                  @if (i === 0) { <span class="medal">🥇</span> }
-                  @else if (i === 1) { <span class="medal">🥈</span> }
-                  @else if (i === 2) { <span class="medal">🥉</span> }
-                  @else { {{ i + 1 }} }
+                  @if (entry.displayRank === 1) { <span class="medal">🥇</span> }
+                  @else if (entry.displayRank === 2) { <span class="medal">🥈</span> }
+                  @else if (entry.displayRank === 3) { <span class="medal">🥉</span> }
+                  @else { {{ entry.displayRank }} }
                 </td>
-                <td>{{ entry.user.displayName }}</td>
+                <td>
+                  {{ entry.user.displayName }}
+                  @if (entry.isCurrentUserOutsideTop) {
+                    <span class="overall-rank-note">(#{{ entry.rank }})</span>
+                  }
+                </td>
                 <td>{{ entry.name }}</td>
                 <td class="col-pts">{{ entry.totalPoints }}</td>
               </tr>

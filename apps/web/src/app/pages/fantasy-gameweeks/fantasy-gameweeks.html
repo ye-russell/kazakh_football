@@ -43,7 +43,7 @@
                 </thead>
                 <tbody>
                   @for (p of d.players; track p.playerId) {
-                    <tr [class.captain]="p.isCaptain" [class.vice-captain]="p.isViceCaptain">
+                    <tr [class.captain]="p.isCaptain" [class.vice-captain]="p.isViceCaptain" [class.on-bench]="!p.isStarting && !p.isAutoSub">
                       <td>
                         <span class="pos-badge" [class]="p.position.toLowerCase()">{{ p.position }}</span>
                       </td>
@@ -52,6 +52,8 @@
                         @if (p.isCaptain) { <span class="badge-c">C</span> }
                         @if (p.isViceCaptain && p.multiplier === 2) { <span class="badge-vc">V×2</span> }
                         @else if (p.isViceCaptain) { <span class="badge-vc">V</span> }
+                        @if (p.isAutoSub) { <span class="badge-sub">SUB</span> }
+                        @if (!p.isStarting && !p.isAutoSub) { <span class="badge-bench">BENCH</span> }
                       </td>
                       <td class="col-team">{{ p.teamShortName }}</td>
                       <td class="col-breakdown">

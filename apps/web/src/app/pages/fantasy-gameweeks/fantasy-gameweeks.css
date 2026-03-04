@@ -107,6 +107,10 @@
   border-bottom: none;
 }
 
+.breakdown-table tbody tr.on-bench {
+  opacity: 0.5;
+}
+
 .breakdown-table td {
   padding: 0.45rem 0.5rem;
   font-size: 0.85rem;
@@ -184,6 +188,30 @@
 
 .badge-c { background: var(--color-primary); color: #fff; }
 .badge-vc { background: var(--color-muted); color: #fff; }
+
+.badge-sub {
+  display: inline-block;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  font-size: 0.55rem;
+  font-weight: 700;
+  background: #059669;
+  color: #fff;
+  margin-left: 0.3rem;
+  vertical-align: middle;
+}
+
+.badge-bench {
+  display: inline-block;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  font-size: 0.55rem;
+  font-weight: 700;
+  background: var(--color-surface-muted);
+  color: var(--color-muted);
+  margin-left: 0.3rem;
+  vertical-align: middle;
+}
 
 /* ── Breakdown chips ─────────────────────────────── */
 

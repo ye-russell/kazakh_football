@@ -226,6 +226,17 @@
   width: 100%;
 }
 
+.lineup-btn {
+  display: block;
+  width: 100%;
+  margin-top: 0.5rem;
+  background: #059669;
+}
+
+.lineup-btn:hover {
+  background: color-mix(in srgb, #059669 85%, black) !important;
+}
+
 .gameweek-btn {
   display: block;
   width: 100%;
@@ -262,6 +273,34 @@
 .squad-table td {
   padding: 0.5rem 0.75rem;
   font-size: 0.88rem;
+}
+
+.lineup-round {
+  margin: 0 0 0.75rem;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.lineup-group {
+  margin-bottom: 1rem;
+}
+
+.lineup-group:last-child {
+  margin-bottom: 0;
+}
+
+.lineup-group h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--color-muted);
+}
+
+.squad-table .col-order {
+  width: 2rem;
+  text-align: center;
+  color: var(--color-muted);
 }
 
 .squad-table .col-pos { width: 3rem; }
@@ -323,6 +362,16 @@
 .leaderboard-table .col-rank { width: 2.5rem; text-align: center; }
 .leaderboard-table .col-pts { font-weight: 700; color: var(--color-primary); text-align: center; }
 .leaderboard-table .top-three { background: color-mix(in srgb, var(--color-primary-bg) 40%, transparent); }
+
+.leaderboard-table .current-user-row {
+  border-top: 2px dashed var(--color-border-strong);
+}
+
+.overall-rank-note {
+  margin-left: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--color-muted);
+}
 
 .medal { font-size: 1.1rem; }
 

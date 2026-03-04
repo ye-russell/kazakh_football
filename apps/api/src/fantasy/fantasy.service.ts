@@ -7,9 +7,18 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateFantasyTeamDto } from './dto/create-fantasy-team.dto';
 import { UpdatePicksDto } from './dto/update-picks.dto';
+import { UpdateLineupDto } from './dto/update-lineup.dto';
 
 // Squad rules
 const SQUAD_SIZE = 15;
+const STARTING_SIZE = 11;
+const BENCH_SIZE = 4;
+const FIXED_FORMATION: Record<'GK' | 'DF' | 'MF' | 'FW', number> = {
+  GK: 1,
+  DF: 4,
+  MF: 4,
+  FW: 2,
+};
 const POSITION_LIMITS: Record<string, number> = { GK: 2, DF: 5, MF: 5, FW: 3 };
 const MAX_PLAYERS_PER_TEAM = 3;
 const STARTING_BUDGET = 100.0;
@@ -284,7 +293,7 @@ export class FantasyService {
     return this.getMyTeam(userId, 'kpl');
   }
 
-  async getLeaderboard(competition = 'kpl') {
+  async getLeaderboard(competition = 'kpl', teamId?: string) {
     const comp = await this.prisma.competition.findUnique({
       where: { code: competition },
     });
@@ -293,7 +302,7 @@ export class FantasyService {
       throw new NotFoundException('Competition not found');
     }
 
-    return this.prisma.fantasyTeam.findMany({
+    const topTeams = await this.prisma.fantasyTeam.findMany({
       where: { competitionId: comp.id },
       select: {
         id: true,
@@ -301,9 +310,57 @@ export class FantasyService {
         totalPoints: true,
         user: { select: { id: true, displayName: true } },
       },
-      orderBy: { totalPoints: 'desc' },
-      take: 100,
+      orderBy: [{ totalPoints: 'desc' }, { id: 'asc' }],
+      take: 20,
     });
+
+    const top = topTeams.map((entry, index) => ({
+      ...entry,
+      rank: index + 1,
+    }));
+
+    if (!teamId) {
+      return { top, currentUser: null };
+    }
+
+    const currentTeam = await this.prisma.fantasyTeam.findFirst({
+      where: {
+        id: teamId,
+        competitionId: comp.id,
+      },
+      select: {
+        id: true,
+        name: true,
+        totalPoints: true,
+        user: { select: { id: true, displayName: true } },
+      },
+    });
+
+    if (!currentTeam) {
+      return { top, currentUser: null };
+    }
+
+    const betterTeamsCount = await this.prisma.fantasyTeam.count({
+      where: {
+        competitionId: comp.id,
+        OR: [
+          { totalPoints: { gt: currentTeam.totalPoints } },
+          {
+            AND: [
+              { totalPoints: currentTeam.totalPoints },
+              { id: { lt: currentTeam.id } },
+            ],
+          },
+        ],
+      },
+    });
+
+    const currentUser = {
+      ...currentTeam,
+      rank: betterTeamsCount + 1,
+    };
+
+    return { top, currentUser };
   }
 
   async getGameweekPoints(teamId: string) {
@@ -501,18 +558,149 @@ export class FantasyService {
       }
     }
 
-    // Check captain/VC promotion
-    const captainPick = team.picks.find((p) => p.isCaptain);
+    // Check captain/VC promotion — use lineup if available, else picks
+    const gwLineup = await this.prisma.fantasyGameweekLineup.findMany({
+      where: { fantasyTeamId: teamId, round },
+      select: {
+        playerId: true,
+        position: true,
+        isStarting: true,
+        benchOrder: true,
+        isCaptain: true,
+        isViceCaptain: true,
+        player: {
+          select: {
+            id: true,
+            name: true,
+            position: true,
+            team: { select: { id: true, shortName: true } },
+          },
+        },
+      },
+      orderBy: [{ isStarting: 'desc' }, { benchOrder: 'asc' }],
+    });
+
+    const hasLineup = gwLineup.length > 0;
+
+    const playerAppeared = (playerId: string): boolean => {
+      const pp = pointsMap.get(playerId);
+      return !!pp && (pp.breakdown['appearance'] ?? 0) > 0;
+    };
+
+    let activePlayers: Array<{
+      playerId: string;
+      position: string;
+      isCaptain: boolean;
+      isViceCaptain: boolean;
+      isStarting: boolean;
+      isAutoSub: boolean;
+      player: {
+        id: string;
+        name: string;
+        position: string | null;
+        team: { id: string; shortName: string };
+      };
+    }>;
+
+    if (hasLineup) {
+      const starters = gwLineup.filter((l) => l.isStarting);
+      const bench = gwLineup
+        .filter((l) => !l.isStarting)
+        .sort((a, b) => (a.benchOrder ?? 99) - (b.benchOrder ?? 99));
+
+      type LineupEntry = typeof activePlayers extends Array<infer T> ? T : never;
+
+      activePlayers = starters.map((s): LineupEntry => ({
+        playerId: s.playerId,
+        position: s.position,
+        isCaptain: s.isCaptain,
+        isViceCaptain: s.isViceCaptain,
+        isStarting: true,
+        isAutoSub: false,
+        player: s.player,
+      }));
+      const benchResult: LineupEntry[] = bench.map((b) => ({
+        playerId: b.playerId,
+        position: b.position,
+        isCaptain: b.isCaptain,
+        isViceCaptain: b.isViceCaptain,
+        isStarting: false,
+        isAutoSub: false,
+        player: b.player,
+      }));
+
+      const usedBenchIds = new Set<string>();
+
+      for (let i = 0; i < activePlayers.length; i++) {
+        const starter = activePlayers[i];
+        if (!playerAppeared(starter.playerId)) {
+          const sub = bench.find(
+            (b) =>
+              b.position === starter.position &&
+              !usedBenchIds.has(b.playerId) &&
+              playerAppeared(b.playerId),
+          );
+          if (sub) {
+            activePlayers[i] = {
+              playerId: sub.playerId,
+              position: sub.position,
+              isCaptain: false,
+              isViceCaptain: false,
+              isStarting: false,
+              isAutoSub: true,
+              player: sub.player,
+            };
+            usedBenchIds.add(sub.playerId);
+            // Mark original starter as benched in result
+            const benchIdx = benchResult.findIndex(
+              (b) => b.playerId === sub.playerId,
+            );
+            if (benchIdx >= 0) {
+              benchResult[benchIdx] = {
+                playerId: starter.playerId,
+                position: starter.position,
+                isCaptain: starter.isCaptain,
+                isViceCaptain: starter.isViceCaptain,
+                isStarting: false,
+                isAutoSub: false,
+                player: starter.player,
+              };
+            }
+          }
+        }
+      }
+
+      // Combine: active 11 + remaining bench
+      activePlayers = [...activePlayers, ...benchResult];
+    } else {
+      // Fallback: use squad picks (all 15 score)
+      activePlayers = team.picks.map((pick) => ({
+        playerId: pick.playerId,
+        position: pick.position,
+        isCaptain: pick.isCaptain,
+        isViceCaptain: pick.isViceCaptain,
+        isStarting: true,
+        isAutoSub: false,
+        player: pick.player,
+      }));
+    }
+
+    const captainEntry = activePlayers.find((p) => p.isCaptain);
     const captainPlayed =
-      captainPick &&
-      pointsMap.has(captainPick.playerId) &&
-      (pointsMap.get(captainPick.playerId)!.breakdown['appearance'] ?? 0) > 0;
+      captainEntry &&
+      pointsMap.has(captainEntry.playerId) &&
+      (pointsMap.get(captainEntry.playerId)!.breakdown['appearance'] ?? 0) > 0;
 
     // Build result
-    const players = team.picks.map((pick) => {
+    const players = activePlayers.map((pick) => {
       const pp = pointsMap.get(pick.playerId);
       let rawPoints = pp?.points ?? 0;
       let multiplier = 1;
+
+      // Bench players that were NOT auto-subbed in should score 0
+      if (hasLineup && !pick.isStarting && !pick.isAutoSub) {
+        rawPoints = 0;
+      }
 
       if (pick.isCaptain && captainPlayed) {
         multiplier = 2;
@@ -527,15 +715,268 @@ export class FantasyService {
         teamShortName: pick.player.team.shortName,
         isCaptain: pick.isCaptain,
         isViceCaptain: pick.isViceCaptain,
+        isStarting: pick.isStarting,
+        isAutoSub: pick.isAutoSub,
         rawPoints,
         multiplier,
         totalPoints: rawPoints * multiplier,
-        breakdown: pp?.breakdown ?? {},
+        breakdown: (hasLineup && !pick.isStarting && !pick.isAutoSub)
+          ? {}
+          : (pp?.breakdown ?? {}),
       };
     });
 
     const gameweekTotal = players.reduce((s, p) => s + p.totalPoints, 0);
 
     return { round, gameweekTotal, players };
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  GAMEWEEK LINEUP (Starting 11 + Substitutes)
+  // ═══════════════════════════════════════════════════════════════
+
+  async getLineup(teamId: string, round: number) {
+    const team = await this.prisma.fantasyTeam.findUnique({
+      where: { id: teamId },
+      select: { id: true },
+    });
+
+    if (!team) {
+      throw new NotFoundException('Fantasy team not found');
+    }
+
+    const lineup = await this.prisma.fantasyGameweekLineup.findMany({
+      where: { fantasyTeamId: teamId, round },
+      select: {
+        playerId: true,
+        position: true,
+        isStarting: true,
+        benchOrder: true,
+        isCaptain: true,
+        isViceCaptain: true,
+        player: {
+          select: {
+            id: true,
+            name: true,
+            number: true,
+            position: true,
+            price: true,
+            team: { select: { id: true, name: true, shortName: true } },
+          },
+        },
+      },
+      orderBy: [{ isStarting: 'desc' }, { benchOrder: 'asc' }, { position: 'asc' }],
+    });
+
+    return { round, players: lineup };
+  }
+
+  async updateLineup(
+    userId: string,
+    teamId: string,
+    round: number,
+    dto: UpdateLineupDto,
+  ) {
+    // Verify ownership
+    const team = await this.prisma.fantasyTeam.findUnique({
+      where: { id: teamId },
+      select: {
+        id: true,
+        userId: true,
+        competitionId: true,
+        picks: { select: { playerId: true, position: true } },
+      },
+    });
+
+    if (!team) {
+      throw new NotFoundException('Fantasy team not found');
+    }
+
+    if (team.userId !== userId) {
+      throw new ForbiddenException('This is not your team');
+    }
+
+    // Lineup can only be set for the current real matchweek
+    const currentMatchweek = await this.prisma.match.findFirst({
+      where: {
+        competitionId: team.competitionId,
+        status: { in: ['live', 'scheduled'] },
+      },
+      orderBy: { round: 'asc' },
+      select: { round: true },
+    });
+
+    if (!currentMatchweek) {
+      throw new BadRequestException('No active matchweek available for lineup changes');
+    }
+
+    if (round !== currentMatchweek.round) {
+      throw new BadRequestException(
+        `Lineup can only be set for current matchweek (round ${currentMatchweek.round})`,
+      );
+    }
+
+    // Block changes while round is live
+    const liveMatch = await this.prisma.match.findFirst({
+      where: { competitionId: team.competitionId, round, status: 'live' },
+    });
+
+    if (liveMatch) {
+      throw new BadRequestException(
+        'Lineup changes are locked while matches are in progress',
+      );
+    }
+
+    // Block changes if round is already finished
+    const finishedCount = await this.prisma.match.count({
+      where: { competitionId: team.competitionId, round, status: 'finished' },
+    });
+    const totalRoundMatches = await this.prisma.match.count({
+      where: { competitionId: team.competitionId, round },
+    });
+    if (totalRoundMatches > 0 && finishedCount === totalRoundMatches) {
+      throw new BadRequestException(
+        'Cannot change lineup for a finished round',
+      );
+    }
+
+    // Validate: all players must be in the squad
+    const squadPlayerIds = new Set(team.picks.map((p) => p.playerId));
+    for (const entry of dto.players) {
+      if (!squadPlayerIds.has(entry.playerId)) {
+        throw new BadRequestException(
+          `Player ${entry.playerId} is not in your squad`,
+        );
+      }
+    }
+
+    // Must be exactly 15 players
+    if (dto.players.length !== SQUAD_SIZE) {
+      throw new BadRequestException(
+        `Lineup must include all ${SQUAD_SIZE} squad players`,
+      );
+    }
+
+    // Validate unique players
+    const uniqueIds = new Set(dto.players.map((p) => p.playerId));
+    if (uniqueIds.size !== dto.players.length) {
+      throw new BadRequestException('Duplicate players in lineup');
+    }
+
+    const starters = dto.players.filter((p) => p.isStarting);
+    const bench = dto.players.filter((p) => !p.isStarting);
+
+    if (starters.length !== STARTING_SIZE) {
+      throw new BadRequestException(
+        `Must have exactly ${STARTING_SIZE} starting players`,
+      );
+    }
+    if (bench.length !== BENCH_SIZE) {
+      throw new BadRequestException(
+        `Must have exactly ${BENCH_SIZE} bench players`,
+      );
+    }
+
+    // Starting XI must be exactly 4-4-2 (plus 1 GK)
+    const startingGK = starters.filter((p) => p.position === 'GK').length;
+    const startingDF = starters.filter((p) => p.position === 'DF').length;
+    const startingMF = starters.filter((p) => p.position === 'MF').length;
+    const startingFW = starters.filter((p) => p.position === 'FW').length;
+    if (startingGK !== FIXED_FORMATION.GK) {
+      throw new BadRequestException('Starting XI must be 4-4-2 (1 goalkeeper)');
+    }
+    if (startingDF !== FIXED_FORMATION.DF) {
+      throw new BadRequestException('Starting XI must be 4-4-2 (4 defenders)');
+    }
+    if (startingMF !== FIXED_FORMATION.MF) {
+      throw new BadRequestException('Starting XI must be 4-4-2 (4 midfielders)');
+    }
+    if (startingFW !== FIXED_FORMATION.FW) {
+      throw new BadRequestException('Starting XI must be 4-4-2 (2 forwards)');
+    }
+
+    // Validate bench order: must be 1-4, unique
+    const benchOrders = bench.map((p) => p.benchOrder);
+    if (benchOrders.some((o) => o == null || o < 1 || o > 4)) {
+      throw new BadRequestException('Bench players must have benchOrder 1-4');
+    }
+    if (new Set(benchOrders).size !== BENCH_SIZE) {
+      throw new BadRequestException('Bench order must be unique (1-4)');
+    }
+
+    // Validate captain & vice-captain (must be in starting 11)
+    const captains = dto.players.filter((p) => p.isCaptain);
+    const viceCaptains = dto.players.filter((p) => p.isViceCaptain);
+    if (captains.length !== 1) {
+      throw new BadRequestException('Must select exactly one captain');
+    }
+    if (viceCaptains.length !== 1) {
+      throw new BadRequestException('Must select exactly one vice-captain');
+    }
+    if (captains[0].playerId === viceCaptains[0].playerId) {
+      throw new BadRequestException(
+        'Captain and vice-captain must be different players',
+      );
+    }
+    if (!captains[0].isStarting) {
+      throw new BadRequestException('Captain must be in the starting 11');
+    }
+
+    // All validations passed — replace lineup in a transaction
+    await this.prisma.$transaction(async (tx) => {
+      await tx.fantasyGameweekLineup.deleteMany({
+        where: { fantasyTeamId: teamId, round },
+      });
+
+      await tx.fantasyGameweekLineup.createMany({
+        data: dto.players.map((entry) => ({
+          fantasyTeamId: teamId,
+          round,
+          playerId: entry.playerId,
+          position: entry.position,
+          isStarting: entry.isStarting,
+          benchOrder: entry.isStarting ? null : entry.benchOrder,
+          isCaptain: entry.isCaptain ?? false,
+          isViceCaptain: entry.isViceCaptain ?? false,
+        })),
+      });
+    });
+
+    return this.getLineup(teamId, round);
+  }
+
+  /**
+   * Get the next upcoming round number for a competition.
+   */
+  async getNextRound(competition = 'kpl') {
+    const comp = await this.prisma.competition.findUnique({
+      where: { code: competition },
+    });
+
+    if (!comp) {
+      throw new NotFoundException('Competition not found');
+    }
+
+    // Current real matchweek: first round that still has live/scheduled matches
+    const nextMatch = await this.prisma.match.findFirst({
+      where: {
+        competitionId: comp.id,
+        status: { in: ['live', 'scheduled'] },
+      },
+      orderBy: { round: 'asc' },
+      select: { round: true },
+    });
+
+    if (!nextMatch) {
+      // If no scheduled matches, return the max round + 1
+      const lastMatch = await this.prisma.match.findFirst({
+        where: { competitionId: comp.id },
+        orderBy: { round: 'desc' },
+        select: { round: true },
+      });
+      return { round: (lastMatch?.round ?? 0) + 1 };
+    }
+
+    return { round: nextMatch.round };
   }
 }

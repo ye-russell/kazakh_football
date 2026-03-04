@@ -5,6 +5,11 @@
   },
   "home": {
     "noStandingsAvailable": "No standings available",
+    "linkButtons": {
+      "matches": "Go to Matches",
+      "standings": "Go to Standings",
+      "statistics": "Go to Statistics"
+    },
     "quickLinks": {
       "title": "Quick Links",
       "teamsTitle": "Teams",
@@ -163,7 +168,15 @@
     "round": "Round",
     "pts": "pts",
     "details": "Details",
-    "total": "Total"
+    "total": "Total",
+    "setLineup": "Set Lineup",
+    "saveLineup": "Save Lineup",
+    "formation": "Formation",
+    "starting11": "Starting XI",
+    "bench": "Bench",
+    "benchHint": "Order determines auto-substitution priority. Substitutes replace starters of the same position who don't play.",
+    "noStarters": "Move players from the bench to the starting XI",
+    "noBenchPlayers": "No bench players"
   },
   "auth": {
     "loginTitle": "Log In",

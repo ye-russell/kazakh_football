@@ -26,6 +26,7 @@ import { AdminKeyGuard } from './admin-key.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CreateFantasyTeamDto } from './dto/create-fantasy-team.dto';
 import { UpdatePicksDto } from './dto/update-picks.dto';
+import { UpdateLineupDto } from './dto/update-lineup.dto';
 import { ScoreRoundDto } from './dto/score-round.dto';
 
 @ApiTags('fantasy')
@@ -41,9 +42,13 @@ export class FantasyController {
   @Get('leaderboard')
   @ApiOperation({ summary: 'Get fantasy leaderboard' })
   @ApiQuery({ name: 'competition', required: false, type: String })
+  @ApiQuery({ name: 'teamId', required: false, type: String })
   @ApiResponse({ status: 200, description: 'Returns fantasy leaderboard' })
-  getLeaderboard(@Query('competition') competition?: string) {
-    return this.fantasyService.getLeaderboard(competition);
+  getLeaderboard(
+    @Query('competition') competition?: string,
+    @Query('teamId') teamId?: string,
+  ) {
+    return this.fantasyService.getLeaderboard(competition, teamId);
   }
 
   @Get('players')
@@ -112,6 +117,44 @@ export class FantasyController {
     dto: UpdatePicksDto,
   ) {
     return this.fantasyService.updatePicks(user.userId, id, dto);
+  }
+
+  // ── Gameweek lineup endpoints ─────────────────────────────────
+
+  @Get('teams/:id/gameweeks/:round/lineup')
+  @ApiOperation({ summary: 'Get starting lineup for a gameweek' })
+  @ApiResponse({ status: 200, description: 'Returns the lineup' })
+  @ApiResponse({ status: 404, description: 'Team not found' })
+  getLineup(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('round', ParseIntPipe) round: number,
+  ) {
+    return this.fantasyService.getLineup(id, round);
+  }
+
+  @Put('teams/:id/gameweeks/:round/lineup')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Set starting 11 + bench for a gameweek' })
+  @ApiResponse({ status: 200, description: 'Lineup saved' })
+  @ApiResponse({ status: 400, description: 'Validation error' })
+  @ApiResponse({ status: 403, description: 'Not your team' })
+  updateLineup(
+    @CurrentUser() user: { userId: string },
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('round', ParseIntPipe) round: number,
+    @Body(new ValidationPipe({ transform: true, whitelist: true }))
+    dto: UpdateLineupDto,
+  ) {
+    return this.fantasyService.updateLineup(user.userId, id, round, dto);
+  }
+
+  @Get('next-round')
+  @ApiOperation({ summary: 'Get the next upcoming round number' })
+  @ApiQuery({ name: 'competition', required: false, type: String })
+  @ApiResponse({ status: 200, description: 'Returns the next round number' })
+  getNextRound(@Query('competition') competition?: string) {
+    return this.fantasyService.getNextRound(competition);
   }
 
   // ── Admin endpoints ───────────────────────────────────────────

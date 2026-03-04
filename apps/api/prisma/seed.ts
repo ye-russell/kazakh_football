@@ -357,6 +357,12 @@ async function main() {
   await prisma.matchLineup.deleteMany({
     where: { match: { competitionId: kpl.id, round: { in: [1, 2] } } },
   });
+  await prisma.fantasyGameweekLineup.deleteMany({
+    where: { player: { teamId: { in: teams.map((t) => t.id) } } },
+  });
+  await prisma.fantasyPick.deleteMany({
+    where: { player: { teamId: { in: teams.map((t) => t.id) } } },
+  });
   await prisma.player.deleteMany({
     where: { teamId: { in: teams.map((t) => t.id) } },
   });
@@ -483,12 +489,12 @@ async function main() {
 
   console.log(`✓ ${r1.length} Round 1 matches (all finished)`);
 
-  // ── 6. Round 2 matches (mixed) ──────────────────────────────
+  // ── 6. Round 2 matches (ALL SCHEDULED) ──────────────────────
 
   const r2Base = new Date('2026-03-22T15:00:00Z');
 
   const r2 = await Promise.all([
-    // M0: Kairat 2-1 Astana (finished)
+    // M0: Kairat vs Astana (scheduled)
     prisma.match.create({
       data: {
         competitionId: kpl.id,
@@ -496,12 +502,12 @@ async function main() {
         homeTeamId: tid(1),
         awayTeamId: tid(0),
         kickoffAt: new Date(r2Base.getTime()),
-        status: MatchStatus.finished,
-        homeScore: 2,
-        awayScore: 1,
+        status: MatchStatus.scheduled,
+        homeScore: null,
+        awayScore: null,
       },
     }),
-    // M1: Aktobe 2-0 Tobol (finished)
+    // M1: Aktobe vs Tobol (scheduled)
     prisma.match.create({
       data: {
         competitionId: kpl.id,
@@ -509,12 +515,12 @@ async function main() {
         homeTeamId: tid(3),
         awayTeamId: tid(2),
         kickoffAt: new Date(r2Base.getTime() + 3 * h),
-        status: MatchStatus.finished,
-        homeScore: 2,
-        awayScore: 0,
+        status: MatchStatus.scheduled,
+        homeScore: null,
+        awayScore: null,
       },
     }),
-    // M2: Shakhter 0-1 Ordabasy (finished)
+    // M2: Shakhter vs Ordabasy (scheduled)
     prisma.match.create({
       data: {
         competitionId: kpl.id,
@@ -522,12 +528,12 @@ async function main() {
         homeTeamId: tid(5),
         awayTeamId: tid(4),
         kickoffAt: new Date(r2Base.getTime() + 6 * h),
-        status: MatchStatus.finished,
-        homeScore: 0,
-        awayScore: 1,
+        status: MatchStatus.scheduled,
+        homeScore: null,
+        awayScore: null,
       },
     }),
-    // M3: Taraz 1-0 Atyrau (live)
+    // M3: Taraz vs Atyrau (scheduled)
     prisma.match.create({
       data: {
         competitionId: kpl.id,
@@ -535,9 +541,9 @@ async function main() {
         homeTeamId: tid(7),
         awayTeamId: tid(6),
         kickoffAt: new Date(r2Base.getTime() + 24 * h),
-        status: MatchStatus.live,
-        homeScore: 1,
-        awayScore: 0,
+        status: MatchStatus.scheduled,
+        homeScore: null,
+        awayScore: null,
       },
     }),
     // M4: Zhetysu vs Aksu (scheduled)
@@ -568,10 +574,10 @@ async function main() {
     }),
   ]);
 
-  console.log(`✓ ${r2.length} Round 2 matches`);
+  console.log(`✓ ${r2.length} Round 2 matches (all scheduled)`);
 
   // ── 7. Lineups ───────────────────────────────────────────────
-  // All started matches (finished + live) get full 18-man squads
+  // Only started matches get full 18-man squads
 
   const startedMatchPairs: [
     matchId: string,
@@ -585,11 +591,7 @@ async function main() {
     [r1[3].id, 6, 7],
     [r1[4].id, 8, 9],
     [r1[5].id, 10, 11],
-    // Round 2 — 3 finished + 1 live
-    [r2[0].id, 1, 0],
-    [r2[1].id, 3, 2],
-    [r2[2].id, 5, 4],
-    [r2[3].id, 7, 6],
+    // Round 2 — all scheduled (no lineups/events yet)
   ];
 
   const lineupData = startedMatchPairs.flatMap(([matchId, hIdx, aIdx]) =>
@@ -901,120 +903,6 @@ async function main() {
       minute: 87,
     },
 
-    // ────────────────────────────────────────────────────────────
-    // R2 M0: Kairat 2-1 Astana
-    // ────────────────────────────────────────────────────────────
-    {
-      matchId: r2[0].id,
-      teamId: tid(1),
-      playerId: pid(1, 8),
-      assistPlayerId: pid(1, 5),
-      type: goal,
-      minute: 18,
-    },
-    {
-      matchId: r2[0].id,
-      teamId: tid(0),
-      playerId: pid(0, 6),
-      type: goal,
-      minute: 35,
-    },
-    {
-      matchId: r2[0].id,
-      teamId: tid(1),
-      playerId: pid(1, 2),
-      type: yellow_card,
-      minute: 44,
-    },
-    {
-      matchId: r2[0].id,
-      teamId: tid(0),
-      playerId: pid(0, 10),
-      subInPlayerId: pid(0, 15),
-      subOutPlayerId: pid(0, 10),
-      type: substitution,
-      minute: 66,
-    },
-    {
-      matchId: r2[0].id,
-      teamId: tid(1),
-      playerId: pid(1, 6),
-      assistPlayerId: pid(1, 8),
-      type: goal,
-      minute: 71,
-    },
-
-    // ────────────────────────────────────────────────────────────
-    // R2 M1: Aktobe 2-0 Tobol
-    // ────────────────────────────────────────────────────────────
-    {
-      matchId: r2[1].id,
-      teamId: tid(3),
-      playerId: pid(3, 8),
-      assistPlayerId: pid(3, 2),
-      type: goal,
-      minute: 14,
-    },
-    {
-      matchId: r2[1].id,
-      teamId: tid(2),
-      playerId: pid(2, 5),
-      type: yellow_card,
-      minute: 39,
-    },
-    {
-      matchId: r2[1].id,
-      teamId: tid(3),
-      playerId: pid(3, 6),
-      type: goal,
-      minute: 67,
-    },
-    {
-      matchId: r2[1].id,
-      teamId: tid(3),
-      playerId: pid(3, 9),
-      subInPlayerId: pid(3, 16),
-      subOutPlayerId: pid(3, 9),
-      type: substitution,
-      minute: 82,
-    },
-
-    // ────────────────────────────────────────────────────────────
-    // R2 M2: Shakhter 0-1 Ordabasy
-    // ────────────────────────────────────────────────────────────
-    {
-      matchId: r2[2].id,
-      teamId: tid(5),
-      playerId: pid(5, 5),
-      type: yellow_card,
-      minute: 28,
-    },
-    {
-      matchId: r2[2].id,
-      teamId: tid(4),
-      playerId: pid(4, 8),
-      assistPlayerId: pid(4, 5),
-      type: goal,
-      minute: 51,
-    },
-    {
-      matchId: r2[2].id,
-      teamId: tid(5),
-      playerId: pid(5, 2),
-      type: red_card,
-      minute: 77,
-    },
-
-    // ────────────────────────────────────────────────────────────
-    // R2 M3: Taraz 1-0 Atyrau (live)
-    // ────────────────────────────────────────────────────────────
-    {
-      matchId: r2[3].id,
-      teamId: tid(7),
-      playerId: pid(7, 9),
-      type: goal,
-      minute: 31,
-    },
   ];
 
   await prisma.matchEvent.createMany({ data: events });

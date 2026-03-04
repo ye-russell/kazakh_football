@@ -200,10 +200,16 @@ export interface LeaderboardEntry {
   id: string;
   name: string;
   totalPoints: number;
+  rank: number;
   user: {
     id: string;
     displayName: string;
   };
+}
+
+export interface LeaderboardResponse {
+  top: LeaderboardEntry[];
+  currentUser: LeaderboardEntry | null;
 }
 
 export interface GameweekPoints {
@@ -218,6 +224,8 @@ export interface GameweekPlayerBreakdown {
   teamShortName: string;
   isCaptain: boolean;
   isViceCaptain: boolean;
+  isStarting: boolean;
+  isAutoSub: boolean;
   rawPoints: number;
   multiplier: number;
   totalPoints: number;
@@ -228,4 +236,27 @@ export interface GameweekDetail {
   round: number;
   gameweekTotal: number;
   players: GameweekPlayerBreakdown[];
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  GAMEWEEK LINEUP
+// ═══════════════════════════════════════════════════════════════
+
+export interface LineupPlayer {
+  playerId: string;
+  position: 'GK' | 'DF' | 'MF' | 'FW';
+  isStarting: boolean;
+  benchOrder: number | null;
+  isCaptain: boolean;
+  isViceCaptain: boolean;
+  player: FantasyPlayer;
+}
+
+export interface GameweekLineup {
+  round: number;
+  players: LineupPlayer[];
+}
+
+export interface NextRound {
+  round: number;
 }

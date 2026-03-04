@@ -167,6 +167,8 @@ export class ScoringService {
     }
 
     // Now update all fantasy teams with their picks
+    // Now update all fantasy teams — use gameweek lineup if available,
+    // otherwise fall back to squad picks (backward compat).
     const fantasyTeams = await this.prisma.fantasyTeam.findMany({
       where: { competitionId: competition.id },
       select: {
@@ -174,37 +176,99 @@ export class ScoringService {
         picks: {
           select: {
             playerId: true,
+            position: true,
             isCaptain: true,
             isViceCaptain: true,
           },
+        },
+        lineups: {
+          where: { round },
+          select: {
+            playerId: true,
+            position: true,
+            isStarting: true,
+            benchOrder: true,
+            isCaptain: true,
+            isViceCaptain: true,
+          },
+          orderBy: { benchOrder: 'asc' },
         },
       },
     });
 
     for (const fTeam of fantasyTeams) {
+      const hasLineup = fTeam.lineups.length > 0;
+
+      let activePlayers: Array<{
+        playerId: string;
+        position: string;
+        isCaptain: boolean;
+        isViceCaptain: boolean;
+      }>;
+
+      if (hasLineup) {
+        // ── Auto-substitution logic ──
+        const starters = fTeam.lineups.filter((l) => l.isStarting);
+        const bench = fTeam.lineups
+          .filter((l) => !l.isStarting)
+          .sort((a, b) => (a.benchOrder ?? 99) - (b.benchOrder ?? 99));
+
+        // Determine which starters actually appeared
+        const playerAppeared = (playerId: string): boolean => {
+          const pp = playerPointsMap.get(playerId);
+          return !!pp && (pp.breakdown['appearance'] ?? 0) > 0;
+        };
+
+        activePlayers = [...starters];
+        const usedBenchIds = new Set<string>();
+
+        for (const starter of starters) {
+          if (!playerAppeared(starter.playerId)) {
+            // Find first bench player of the same position who appeared
+            const sub = bench.find(
+              (b) =>
+                b.position === starter.position &&
+                !usedBenchIds.has(b.playerId) &&
+                playerAppeared(b.playerId),
+            );
+            if (sub) {
+              // Replace starter with sub in active list
+              const idx = activePlayers.findIndex(
+                (a) => a.playerId === starter.playerId,
+              );
+              activePlayers[idx] = {
+                playerId: sub.playerId,
+                position: sub.position,
+                isCaptain: false,
+                isViceCaptain: false,
+              };
+              usedBenchIds.add(sub.playerId);
+            }
+          }
+        }
+      } else {
+        // Fallback: all squad picks score (legacy behavior)
+        activePlayers = fTeam.picks;
+      }
+
       let gameweekPoints = 0;
 
-      // Check if captain played (has points entry in the map)
-      const captainPick = fTeam.picks.find((p) => p.isCaptain);
-      const viceCaptainPick = fTeam.picks.find((p) => p.isViceCaptain);
+      // Check if captain played
+      const captainEntry = activePlayers.find((p) => p.isCaptain);
       const captainPlayed =
-        captainPick && playerPointsMap.has(captainPick.playerId) &&
-        (playerPointsMap.get(captainPick.playerId)!.breakdown['appearance'] ?? 0) > 0;
+        captainEntry &&
+        playerPointsMap.has(captainEntry.playerId) &&
+        (playerPointsMap.get(captainEntry.playerId)!.breakdown['appearance'] ?? 0) > 0;
 
-      for (const pick of fTeam.picks) {
+      for (const pick of activePlayers) {
         const pp = playerPointsMap.get(pick.playerId);
         if (!pp) continue;
 
         let pts = pp.points;
 
-        // Captain gets 2× points; if captain didn't play, vice-captain gets 2×
         if (pick.isCaptain && captainPlayed) {
           pts *= 2;
-        } else if (
-          pick.isViceCaptain &&
-          !captainPlayed &&
-          viceCaptainPick
-        ) {
+        } else if (pick.isViceCaptain && !captainPlayed) {
           pts *= 2;
         }
 

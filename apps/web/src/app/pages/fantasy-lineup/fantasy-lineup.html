@@ -1,0 +1,118 @@
+<div class="lineup-page">
+  <div class="page-header">
+    <a routerLink="/fantasy" class="back-link">← {{ 'fantasy.backToFantasy' | translate }}</a>
+    <h1>{{ 'fantasy.setLineup' | translate }}</h1>
+  </div>
+
+  @if (loading()) {
+    <div class="state-message">{{ 'fantasy.loading' | translate }}</div>
+  }
+
+  @if (!loading()) {
+    <div class="round-selector">
+      <span class="round-label">{{ 'fantasy.round' | translate }} {{ round() }}</span>
+    </div>
+
+    <!-- Formation display -->
+    <div class="formation-display">
+      <span class="formation-label">{{ 'fantasy.formation' | translate }}:</span>
+      <span class="formation-value">{{ formation() }}</span>
+    </div>
+
+    <div class="hint">
+      Click one player in Starting XI and one in Bench with the same position to swap.
+    </div>
+
+    @if (error()) {
+      <div class="error-msg">{{ error() }}</div>
+    }
+    @if (success()) {
+      <div class="success-msg">{{ success() }}</div>
+    }
+
+    <div class="lineup-layout">
+      <!-- Starting 11 -->
+      <div class="panel starting-panel">
+        <h2>{{ 'fantasy.starting11' | translate }} ({{ starters().length }}/11)</h2>
+
+        @if (starters().length === 0) {
+          <div class="empty-msg">{{ 'fantasy.noStarters' | translate }}</div>
+        }
+
+        @for (player of starters(); track player.playerId) {
+          <div
+            class="player-row starter-row"
+            [class.is-captain]="player.isCaptain"
+            [class.is-vc]="player.isViceCaptain"
+            [class.is-selected]="selectedStarterId() === player.playerId"
+            (click)="onStarterRowClick(player.playerId)">
+            <span class="player-pos" [class]="player.position.toLowerCase()">{{ player.position }}</span>
+            <div class="player-info">
+              <span class="player-name">
+                {{ player.playerName }}
+                @if (player.isCaptain) { <span class="badge-c">C</span> }
+                @if (player.isViceCaptain) { <span class="badge-vc">V</span> }
+              </span>
+              <span class="player-team">{{ player.teamShortName }} · {{ player.price.toFixed(1) }}m</span>
+            </div>
+            <div class="player-actions">
+              <button class="action-btn" [class.active]="player.isCaptain" title="Captain" (click)="$event.stopPropagation(); setCaptain(player.playerId)">C</button>
+              <button class="action-btn" [class.active]="player.isViceCaptain" title="Vice-captain" (click)="$event.stopPropagation(); setViceCaptain(player.playerId)">V</button>
+              <button class="action-btn bench-btn" title="Move to bench" (click)="$event.stopPropagation(); moveToBench(player.playerId)">↓</button>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Bench -->
+      <div class="panel bench-panel">
+        <h2>{{ 'fantasy.bench' | translate }} ({{ bench().length }}/4)</h2>
+        <p class="bench-hint">{{ 'fantasy.benchHint' | translate }}</p>
+
+        @if (bench().length === 0) {
+          <div class="empty-msg">{{ 'fantasy.noBenchPlayers' | translate }}</div>
+        }
+
+        @for (player of bench(); track player.playerId; let i = $index) {
+          <div
+            class="player-row bench-row"
+            [class.is-selected]="selectedBenchId() === player.playerId"
+            (click)="onBenchRowClick(player.playerId)">
+            <span class="bench-order">{{ player.benchOrder }}</span>
+            <span class="player-pos" [class]="player.position.toLowerCase()">{{ player.position }}</span>
+            <div class="player-info">
+              <span class="player-name">{{ player.playerName }}</span>
+              <span class="player-team">{{ player.teamShortName }} · {{ player.price.toFixed(1) }}m</span>
+            </div>
+            <div class="player-actions">
+              <button class="action-btn" title="Move up" [disabled]="i === 0" (click)="$event.stopPropagation(); moveBenchUp(player.playerId)">▲</button>
+              <button class="action-btn" title="Move down" [disabled]="i === bench().length - 1" (click)="$event.stopPropagation(); moveBenchDown(player.playerId)">▼</button>
+              <button class="action-btn start-btn" title="Move to starters" (click)="$event.stopPropagation(); moveToStarters(player.playerId)">↑</button>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+
+    <button
+      class="save-btn swap-btn"
+      [disabled]="!canSwapSelection()"
+      (click)="swapPlayers(selectedStarterId()!, selectedBenchId()!)">
+      Swap Selected Players
+    </button>
+
+    <button
+      class="save-btn"
+      [disabled]="!canSave() || saving()"
+      (click)="saveLineup()">
+      {{ saving() ? ('fantasy.saving' | translate) : ('fantasy.saveLineup' | translate) }}
+    </button>
+
+    @if (!hasCaptain()) {
+      <div class="hint">{{ 'fantasy.selectCaptain' | translate }}</div>
+    }
+    @if (!hasViceCaptain()) {
+      <div class="hint">{{ 'fantasy.selectViceCaptain' | translate }}</div>
+    }
+  }
+</div>

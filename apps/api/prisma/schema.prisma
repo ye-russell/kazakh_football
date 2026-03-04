@@ -98,6 +98,7 @@ model Player {
   subOuts   MatchEvent[] @relation("EventSubOutPlayer")
   lineups   MatchLineup[]
   fantasyPicks FantasyPick[]
+  fantasyLineups FantasyGameweekLineup[]
 
   @@index([teamId])
   @@index([name])
@@ -176,6 +177,7 @@ model FantasyTeam {
   updatedAt     DateTime          @updatedAt
   picks         FantasyPick[]
   gameweeks     FantasyGameweek[]
+  lineups       FantasyGameweekLineup[]
 
   @@unique([userId, competitionId])
   @@index([userId])
@@ -195,6 +197,25 @@ model FantasyPick {
 
   @@unique([fantasyTeamId, playerId])
   @@index([fantasyTeamId])
+  @@index([playerId])
+}
+
+model FantasyGameweekLineup {
+  id            String              @id @default(uuid())
+  fantasyTeamId String
+  fantasyTeam   FantasyTeam         @relation(fields: [fantasyTeamId], references: [id], onDelete: Cascade)
+  round         Int
+  playerId      String
+  player        Player              @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  position      FantasyPickPosition
+  isStarting    Boolean             @default(true)
+  benchOrder    Int?                // 1-4 for bench players, null for starters
+  isCaptain     Boolean             @default(false)
+  isViceCaptain Boolean             @default(false)
+  createdAt     DateTime            @default(now())
+
+  @@unique([fantasyTeamId, round, playerId])
+  @@index([fantasyTeamId, round])
   @@index([playerId])
 }
 
